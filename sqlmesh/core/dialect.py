@@ -1431,6 +1431,7 @@ def extend_sqlglot() -> None:
                 *generator.WITH_SEPARATED_COMMENTS,
                 Model,
                 MacroDef,
+                Audit,
             )
 
         if MacroVar not in generator.UNWRAPPED_INTERVAL_VALUES:
