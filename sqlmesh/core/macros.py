@@ -1459,11 +1459,9 @@ def resolve_template(
     """
     Generates either a String literal or an exp.Table representing a physical table location, based on rendering the provided template String literal.
 
-    Note: It relies on the @this_model variable being available in the evaluation context. @this_model usually resolves to an
-    exp.Table object representing the current physical table, but in an audit on a model with a time column it resolves to a
-    subquery that selects from that table and filters it down to the audited time range. In that case the placeholders below
-    are resolved against the physical table the subquery selects from.
-    Therefore, the @resolve_template macro must be used at creation or evaluation time and not at load time.
+    Use @resolve_template at creation or evaluation time, when @this_model is available.
+    In model audits, @this_model refers to the full physical table. If a caller supplies a
+    subquery, the placeholders resolve against the table in its FROM clause.
 
     Args:
         template: Template string literal. Can contain the following placeholders:
@@ -1483,8 +1481,7 @@ def resolve_template(
         >>> evaluator.transform(parse_one(sql)).sql()
         "'s3://data-bucket/prod/test_catalog/sqlmesh__test/test__test_model__2517971505'"
 
-        The same template resolves to the same location when @this_model is the time-filtered
-        subquery that audits on models with a time column receive:
+        The same template resolves to the same location for a filtered subquery:
 
         >>> table = exp.to_table("test_catalog.sqlmesh__test.test__test_model__2517971505")
         >>> subquery = exp.select("*").from_(table).where(exp.column("ds").eq("2020-01-01")).subquery()
@@ -1495,8 +1492,6 @@ def resolve_template(
     if "this_model" in evaluator.locals:
         this_model_expr = evaluator.locals["this_model"]
         if isinstance(this_model_expr, exp.Subquery):
-            # Audits on models with a time column render @this_model as a subquery that filters the
-            # physical table on the audited time range, so resolve against the table it selects from
             from_ = this_model_expr.unnest().args.get("from_")
             if from_ is not None and isinstance(from_.this, exp.Table):
                 this_model_expr = from_.this

@@ -1140,8 +1140,7 @@ def test_resolve_template_table():
 
 
 def test_resolve_template_subquery():
-    # Audits on models with a time column render @this_model as a subquery that filters the
-    # physical table on the time range, so the underlying table needs to be extracted from it
+    # Resolve the underlying physical table when a caller supplies a filtered subquery.
     parsed_sql = parse_one(
         "SELECT * FROM @resolve_template('@{catalog_name}.@{schema_name}.@{table_name}$partitions', mode := 'table')"
     )
