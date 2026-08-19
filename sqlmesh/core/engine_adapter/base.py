@@ -181,6 +181,9 @@ class EngineAdapter:
                 "query_execution_tracker", self._query_execution_tracker
             ),
             "pre_ping": kwargs.pop("pre_ping", self._pre_ping),
+            "schema_differ_overrides": kwargs.pop(
+                "schema_differ_overrides", self._schema_differ_overrides
+            ),
             **self._extra_config,
             **kwargs,
         }
