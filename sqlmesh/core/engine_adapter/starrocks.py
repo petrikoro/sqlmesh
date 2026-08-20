@@ -174,9 +174,12 @@ class StarRocksEngineAdapter(
     def alter_table(
         self,
         alter_expressions: t.Union[t.List[exp.Alter], t.List[TableAlterOperation]],
+        table_format: t.Optional[str] = None,
     ) -> None:
         if not alter_expressions or isinstance(alter_expressions[0], exp.Alter):
-            super().alter_table(t.cast(t.List[exp.Alter], alter_expressions))
+            super().alter_table(
+                t.cast(t.List[exp.Alter], alter_expressions), table_format=table_format
+            )
             return
 
         alter_operations = t.cast(t.List[TableAlterColumnOperation], alter_expressions)
@@ -186,7 +189,7 @@ class StarRocksEngineAdapter(
         prepared_changes = self._prepare_alter_operations(alter_operations)
 
         for alter_operation, alter_statement in prepared_changes:
-            super().alter_table([alter_statement])
+            super().alter_table([alter_statement], table_format=table_format)
             self._wait_for_schema_change(table, alter_operation)
 
     def _prepare_alter_operations(
@@ -256,14 +259,6 @@ class StarRocksEngineAdapter(
         current_table: TableName,
         **render_kwargs: t.Any,
     ) -> bool:
-        # A metadata-only change with an unchanged inferred schema cannot alter the physical
-        # table. Don't let unresolved types turn tag, schedule, or owner updates into rebuilds.
-        if (
-            target.is_metadata_only_change(current)
-            and target.columns_to_types == current.columns_to_types
-        ):
-            return True
-
         # SQLMesh does not update partitioning or physical properties during schema migration.
         if current.partitioned_by != target.partitioned_by:
             return False

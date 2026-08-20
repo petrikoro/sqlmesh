@@ -1217,6 +1217,9 @@ def test_build_plan_stages_audit_only(
     new_snapshot_b.categorize_as(SnapshotChangeCategory.METADATA)
     new_snapshot_b.add_interval("2023-01-01", "2023-01-02")
 
+    assert not new_snapshot_a.requires_schema_migration_in_prod
+    assert not new_snapshot_b.requires_schema_migration_in_prod
+
     def _get_snapshots(snapshot_ids: t.List[SnapshotId]) -> t.Dict[SnapshotId, Snapshot]:
         if snapshot_a.snapshot_id in snapshot_ids and snapshot_b.snapshot_id in snapshot_ids:
             return {
@@ -1689,14 +1692,23 @@ def test_build_plan_stages_indirect_non_breaking_view_migration(
 
 
 @pytest.mark.parametrize("base_view_unpaused", [False, True])
+@pytest.mark.parametrize("metadata_only", [None, "base_view", "public_view"])
 def test_build_plan_stages_migrates_views_downstream_of_migrated_view(
-    snapshot_a: Snapshot, make_snapshot, mocker: MockerFixture, base_view_unpaused: bool
+    snapshot_a: Snapshot,
+    make_snapshot,
+    mocker: MockerFixture,
+    base_view_unpaused: bool,
+    metadata_only: t.Optional[str],
 ) -> None:
     base_view = make_snapshot(
         SqlModel(name="base_view", query=parse_one("select * from a"), kind=ModelKindName.VIEW),
         nodes={'"a"': snapshot_a.model},
     )
-    base_view.categorize_as(SnapshotChangeCategory.BREAKING)
+    base_view.categorize_as(
+        SnapshotChangeCategory.METADATA
+        if metadata_only == "base_view"
+        else SnapshotChangeCategory.BREAKING
+    )
     if base_view_unpaused:
         base_view.unpaused_ts = 1
     public_view = make_snapshot(
@@ -1705,7 +1717,11 @@ def test_build_plan_stages_migrates_views_downstream_of_migrated_view(
         ),
         nodes={'"a"': snapshot_a.model, '"base_view"': base_view.model},
     )
-    public_view.categorize_as(SnapshotChangeCategory.BREAKING)
+    public_view.categorize_as(
+        SnapshotChangeCategory.METADATA
+        if metadata_only == "public_view"
+        else SnapshotChangeCategory.BREAKING
+    )
     forward_only = make_snapshot(
         SqlModel(
             name="forward_only",
@@ -1763,7 +1779,12 @@ def test_build_plan_stages_migrates_views_downstream_of_migrated_view(
     stages = build_plan_stages(plan, state_reader, None)
 
     migrate_stage = next(s for s in stages if isinstance(s, MigrateSchemasStage))
-    expected = [snapshot_a, forward_only] if base_view_unpaused else snapshots
+    # A metadata-only child still needs recreation if replacing its parent drops it.
+    expected = (
+        [snapshot_a, forward_only]
+        if base_view_unpaused or metadata_only == "base_view"
+        else snapshots
+    )
     assert {s.snapshot_id for s in migrate_stage.snapshots} == {s.snapshot_id for s in expected}
 
 
